@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
-import android.graphics.Paint
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,13 +43,24 @@ import com.turkmenksiy.app.data.CatalogPainting
 import com.turkmenksiy.app.data.CatalogRepository
 import com.turkmenksiy.app.data.EnergyStore
 import com.turkmenksiy.app.data.RegionsFile
-import com.turkmenksiy.app.game.*
-import com.turkmenksiy.app.ui.theme.*
+import com.turkmenksiy.app.game.GameState
+import com.turkmenksiy.app.game.PaintingMeta
+import com.turkmenksiy.app.game.Palette
+import com.turkmenksiy.app.game.ProgressStore
+import com.turkmenksiy.app.game.RegionData
+import com.turkmenksiy.app.game.SplashOverlay
+import com.turkmenksiy.app.game.SplashParticle
+import com.turkmenksiy.app.game.CompletionWave
+import com.turkmenksiy.app.ui.theme.AccentCoral
+import com.turkmenksiy.app.ui.theme.AccentGold
+import com.turkmenksiy.app.ui.theme.AccentViolet
+import com.turkmenksiy.app.ui.theme.DarkBackground
+import com.turkmenksiy.app.ui.theme.DarkSurface
+import com.turkmenksiy.app.ui.theme.DarkTextPrimary
+import com.turkmenksiy.app.ui.theme.DarkTextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
@@ -168,6 +180,7 @@ fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(DarkBackground)) {
+        // ---- Верхняя панель ----
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -216,6 +229,7 @@ fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
             )
         }
 
+        // ---- Игровое поле ----
         Box(
             Modifier.weight(1f).fillMaxWidth().onSizeChanged { canvasSize = it },
             contentAlignment = Alignment.Center
@@ -228,13 +242,19 @@ fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
                 c
             }
 
+            // 1. Раскраска
             Image(
                 bitmap = composite.asImageBitmap(),
                 contentDescription = painting.title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             scale = (scale * zoom).coerceIn(0.5f, 6f)
@@ -265,7 +285,11 @@ fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
                                         GameState.ColorResult.Success -> {
                                             repaintTick++
                                             val hex = pal.colors[st.selectedColorId.toString()] ?: "#FFFFFF"
-                                            val parsed = try { AndroidColor.parseColor(hex) } catch (e: Exception) { AndroidColor.WHITE }
+                                            val parsed = try {
+                                                AndroidColor.parseColor(hex)
+                                            } catch (e: Exception) {
+                                                AndroidColor.WHITE
+                                            }
                                             val base = System.currentTimeMillis()
                                             particles = (0 until 8).map { i ->
                                                 SplashParticle(
@@ -287,7 +311,63 @@ fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
                     }
             )
 
+            // 2. Подсветка активного цвета (шахматная сетка на незакрашенных регионах выбранного цвета)
+            val highlightRegions = remember(st.selectedColorId, repaintTick, rd) {
+                rd.allRegionIds.filter { !rd.isColored(it) && rd.colorOf(it) == st.selectedColorId }
+            }
+            if (highlightRegions.isNotEmpty()) {
+                ComposeCanvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offset.x,
+                            translationY = offset.y
+                        )
+                ) {
+                    val cw = size.width
+                    val ch = size.height
+                    val iw = nb.width.toFloat()
+                    val ih = nb.height.toFloat()
+                    val fit = minOf(cw / iw, ch / ih)
+                    val drawnW = iw * fit
+                    val drawnH = ih * fit
+                    val left = (cw - drawnW) / 2f
+                    val top = (ch - drawnH) / 2f
+
+                    val mask = rd.regionMask
+                    val w = rd.width
+                    val h = rd.height
+                    val step = 2
+                    val cell = fit * step
+
+                    for (rid in highlightRegions) {
+                        // Перебираем с шагом 2 для скорости
+                        var y = 0
+                        while (y < h) {
+                            var x = 0
+                            while (x < w) {
+                                if (mask[y * w + x] == rid) {
+                                    val isBlue = (((x / 6) + (y / 6)) % 2 == 0)
+                                    drawRect(
+                                        color = if (isBlue) Color(0x663D5A80) else Color(0x66FFFFFF),
+                                        topLeft = Offset(left + x * fit, top + y * fit),
+                                        size = Size(cell, cell)
+                                    )
+                                }
+                                x += step
+                            }
+                            y += step
+                        }
+                    }
+                }
+            }
+
+            // 3. Брызги
             SplashOverlay(particles = particles)
+
+            // 4. Волна завершения
             if (completionTrigger) {
                 CompletionWave(
                     width = canvasSize.width.toFloat(),
@@ -297,19 +377,23 @@ fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
             }
         }
 
+        // ---- Прогресс ----
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             LinearProgressIndicator(
                 progress = { st.progress },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = AccentViolet, trackColor = DarkSurface
+                color = AccentViolet,
+                trackColor = DarkSurface
             )
             Text(
                 "${(st.progress * 100).toInt()}%",
-                color = DarkTextSecondary, fontSize = 12.sp,
+                color = DarkTextSecondary,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
 
+        // ---- Палитра ----
         LazyRow(
             Modifier.fillMaxWidth().padding(vertical = 12.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -349,7 +433,12 @@ private fun CircleIconButton(
                     .clip(CircleShape).background(AccentCoral)
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
-                Text(badgeText, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    badgeText,
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -365,7 +454,11 @@ private fun ColorSwatch(
     val size = if (selected) 74.dp else 64.dp
     Box(
         Modifier.size(size).clip(CircleShape).background(color)
-            .border(if (selected) 4.dp else 2.dp, if (selected) Color.White else DarkSurface, CircleShape)
+            .border(
+                if (selected) 4.dp else 2.dp,
+                if (selected) Color.White else DarkSurface,
+                CircleShape
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
