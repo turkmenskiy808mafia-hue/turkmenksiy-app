@@ -7,7 +7,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -32,7 +35,7 @@ fun SplashOverlay(
     particles: List<SplashParticle>,
     modifier: Modifier = Modifier
 ) {
-    var tick by remember(particles) { androidx.compose.runtime.mutableStateOf(0) }
+    var tick by remember(particles) { mutableStateOf(0) }
     LaunchedEffect(particles) {
         if (particles.isNotEmpty()) {
             val start = System.currentTimeMillis()
@@ -73,7 +76,10 @@ fun CompletionWave(
     LaunchedEffect(trigger) {
         if (trigger) {
             progress.snapTo(0f)
-            progress.animateTo(1f, animationSpec = tween(1600, easing = FastOutSlowInEasing))
+            progress.animateTo(
+                1f,
+                animationSpec = tween(1600, easing = FastOutSlowInEasing)
+            )
             onFinished()
         }
     }
