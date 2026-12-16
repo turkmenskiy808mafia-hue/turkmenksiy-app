@@ -9,7 +9,6 @@ class GameState(
     val palette: Palette,
     val regionData: RegionData
 ) {
-    // ВСЕГДА начинаем с цвета 1
     var selectedColorId by mutableStateOf(1)
         private set
 
@@ -42,6 +41,10 @@ class GameState(
                 completedCount++
             }
         }
+    }
+
+    fun completeOneForFill() {
+        completedCount++
     }
 
     fun tryColorAt(regionId: Int): ColorResult {
