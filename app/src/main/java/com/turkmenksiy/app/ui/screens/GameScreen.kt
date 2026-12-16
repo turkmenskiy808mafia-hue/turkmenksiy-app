@@ -79,10 +79,7 @@ fun GameScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         val saved = store.load(DemoPainting.meta.id)
         saved.forEach { rid ->
-            if (!regionData.isColored(rid)) {
-                regionData.colorRegion(rid)
-                state.completedCount++
-            }
+            state.restoreCompleted(rid)
         }
     }
 
