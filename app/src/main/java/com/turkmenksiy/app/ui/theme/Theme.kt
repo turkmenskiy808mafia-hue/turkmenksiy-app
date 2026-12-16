@@ -1,24 +1,26 @@
 package com.turkmenksiy.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-private val LightColors = lightColorScheme(
-    primary = CoralPrimary,
-    onPrimary = WarmSurface,
+private val DarkColors = darkColorScheme(
+    primary = AccentCoral,
+    onPrimary = DarkTextPrimary,
     secondary = AccentGold,
-    onSecondary = DeepInk,
-    background = WarmBackground,
-    onBackground = DeepInk,
-    surface = WarmSurface,
-    onSurface = DeepInk
+    onSecondary = DarkBackground,
+    background = DarkBackground,
+    onBackground = DarkTextPrimary,
+    surface = DarkSurface,
+    onSurface = DarkTextPrimary,
+    surfaceVariant = DarkSurfaceHigh,
+    onSurfaceVariant = DarkTextSecondary
 )
 
 @Composable
 fun TurkmenksiyTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColors,
+        colorScheme = DarkColors,
         typography = AppTypography,
         content = content
     )
