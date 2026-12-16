@@ -35,6 +35,18 @@ class GameState(
         }
     }
 
+    /**
+     * Восстановление сохранённого прогресса при старте экрана.
+     * Цвет применяется к региону, счётчик увеличивается внутри.
+     */
+    fun restoreCompleted(regionId: Int) {
+        if (!regionData.isColored(regionId)) {
+            if (regionData.colorRegion(regionId)) {
+                completedCount++
+            }
+        }
+    }
+
     fun tryColorAt(regionId: Int): ColorResult {
         if (regionId < 0) return ColorResult.Invalid
         if (regionData.isColored(regionId)) return ColorResult.AlreadyColored
