@@ -9,6 +9,7 @@ class GameState(
     val palette: Palette,
     val regionData: RegionData
 ) {
+    // ВСЕГДА начинаем с цвета 1
     var selectedColorId by mutableStateOf(1)
         private set
 
@@ -21,11 +22,6 @@ class GameState(
 
     val progress: Float
         get() = if (totalCount == 0) 0f else completedCount.toFloat() / totalCount
-
-    init {
-        // Выбираем первый незавершённый цвет только после инициализации
-        selectedColorId = regionData.firstUnfinishedColorId()
-    }
 
     fun selectColor(colorId: Int) {
         selectedColorId = colorId
@@ -49,7 +45,7 @@ class GameState(
     }
 
     fun tryColorAt(regionId: Int): ColorResult {
-        if (regionId < 0) return ColorResult.Invalid
+        if (regionId <= 0) return ColorResult.Invalid
         if (regionData.isColored(regionId)) return ColorResult.AlreadyColored
         val regionColor = regionData.colorOf(regionId) ?: return ColorResult.Invalid
         if (regionColor != selectedColorId) return ColorResult.WrongColor
