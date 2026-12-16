@@ -5,15 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.*
+import com.turkmenksiy.app.data.CatalogPainting
 import com.turkmenksiy.app.navigation.Routes
-import com.turkmenksiy.app.ui.screens.GameScreen
-import com.turkmenksiy.app.ui.screens.HomeScreen
-import com.turkmenksiy.app.ui.screens.PlaceholderScreen
+import com.turkmenksiy.app.ui.screens.*
 import com.turkmenksiy.app.ui.theme.TurkmenksiyTheme
 
 class MainActivity : ComponentActivity() {
@@ -21,9 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             TurkmenksiyTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    AppNavigation()
-                }
+                Surface(Modifier.fillMaxSize()) { AppNavigation() }
             }
         }
     }
@@ -31,20 +26,51 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavigation() {
-    val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = Routes.HOME) {
+    val nav = rememberNavController()
+    var currentPainting by remember { mutableStateOf<CatalogPainting?>(null) }
+
+    NavHost(nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             HomeScreen(
-                onOpenCategories = { navController.navigate("game") },
-                onOpenCollection = { navController.navigate(Routes.COLLECTION) },
-                onOpenDaily = { navController.navigate(Routes.DAILY) },
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                onOpenCategories = { nav.navigate("categories") },
+                onOpenCollection = { nav.navigate(Routes.COLLECTION) },
+                onOpenDaily = { nav.navigate(Routes.DAILY) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) }
             )
         }
-        composable("game") {
-            GameScreen(onBack = { navController.popBackStack() })
+        composable("categories") {
+            CategoriesScreen(
+                onBack = { nav.popBackStack() },
+                onOpenCategory = { cat -> nav.navigate("category/$cat") }
+            )
         }
-        composable(Routes.CATEGORIES) { PlaceholderScreen("Категории") }
+        composable("category/{id}") { back ->
+            val id = back.arguments?.getString("id") ?: ""
+            CategoryDetailScreen(
+                categoryId = id,
+                onBack = { nav.popBackStack() },
+                onOpenPainting = { p ->
+                    currentPainting = p
+                    nav.navigate("preview")
+                }
+            )
+        }
+        composable("preview") {
+            val p = currentPainting
+            if (p != null) {
+                PaintingPreviewScreen(
+                    painting = p,
+                    onBack = { nav.popBackStack() },
+                    onStart = { nav.navigate("game") }
+                )
+            }
+        }
+        composable("game") {
+            val p = currentPainting
+            if (p != null) {
+                GameScreen(painting = p, onBack = { nav.popBackStack() })
+            }
+        }
         composable(Routes.COLLECTION) { PlaceholderScreen("Моя коллекция") }
         composable(Routes.DAILY) { PlaceholderScreen("Ежедневное задание") }
         composable(Routes.SETTINGS) { PlaceholderScreen("Настройки") }
