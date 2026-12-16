@@ -9,7 +9,7 @@ class GameState(
     val palette: Palette,
     val regionData: RegionData
 ) {
-    var selectedColorId by mutableStateOf(regionData.firstUnfinishedColorId())
+    var selectedColorId by mutableStateOf(1)
         private set
 
     private val undoStack = mutableListOf<Int>()
@@ -21,6 +21,11 @@ class GameState(
 
     val progress: Float
         get() = if (totalCount == 0) 0f else completedCount.toFloat() / totalCount
+
+    init {
+        // Выбираем первый незавершённый цвет только после инициализации
+        selectedColorId = regionData.firstUnfinishedColorId()
+    }
 
     fun selectColor(colorId: Int) {
         selectedColorId = colorId
@@ -35,10 +40,6 @@ class GameState(
         }
     }
 
-    /**
-     * Восстановление сохранённого прогресса при старте экрана.
-     * Цвет применяется к региону, счётчик увеличивается внутри.
-     */
     fun restoreCompleted(regionId: Int) {
         if (!regionData.isColored(regionId)) {
             if (regionData.colorRegion(regionId)) {
