@@ -47,7 +47,7 @@ fun SplashOverlay(
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
-        val now = System.currentTimeMillis() + tick * 0L
+        val now = System.currentTimeMillis()
         particles.forEach { p ->
             val age = (now - p.createdAt) / 1000f
             if (age in 0f..0.6f) {
