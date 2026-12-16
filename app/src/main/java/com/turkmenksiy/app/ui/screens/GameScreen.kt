@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -12,13 +14,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,10 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,15 +49,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.turkmenksiy.app.game.DemoPainting
 import com.turkmenksiy.app.game.GameState
 import com.turkmenksiy.app.game.ProgressStore
-import com.turkmenksiy.app.ui.theme.CoralPrimary
-import com.turkmenksiy.app.ui.theme.DeepInk
-import com.turkmenksiy.app.ui.theme.SoftPeach
-import com.turkmenksiy.app.ui.theme.WarmBackground
+import com.turkmenksiy.app.ui.theme.AccentCoral
+import com.turkmenksiy.app.ui.theme.AccentGold
+import com.turkmenksiy.app.ui.theme.AccentViolet
+import com.turkmenksiy.app.ui.theme.DarkBackground
+import com.turkmenksiy.app.ui.theme.DarkSurface
+import com.turkmenksiy.app.ui.theme.DarkTextPrimary
+import com.turkmenksiy.app.ui.theme.DarkTextSecondary
 
 @Composable
 fun GameScreen(onBack: () -> Unit) {
@@ -81,9 +84,7 @@ fun GameScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         val saved = store.load(DemoPainting.meta.id)
-        saved.forEach { rid ->
-            state.restoreCompleted(rid)
-        }
+        saved.forEach { rid -> state.restoreCompleted(rid) }
     }
 
     LaunchedEffect(state.completedCount) {
@@ -99,58 +100,51 @@ fun GameScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(WarmBackground)
+            .background(DarkBackground)
     ) {
+        // ---- Верхняя панель ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Назад",
-                    tint = DeepInk
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(DemoPainting.meta.title, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "${(state.progress * 100).toInt()}% завершено",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            LinearProgressIndicator(
-                progress = { state.progress },
-                modifier = Modifier
-                    .width(80.dp)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = CoralPrimary,
-                trackColor = SoftPeach
+            CircleIconButton(
+                onClick = onBack,
+                icon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = DarkTextPrimary) }
+            )
+            Box(modifier = Modifier.weight(1f))
+            CircleIconButton(
+                onClick = {
+                    if (state.canUndo()) {
+                        state.undo()
+                        repaintTick++
+                    }
+                },
+                enabled = state.canUndo(),
+                icon = { Icon(Icons.Filled.Undo, contentDescription = "Отмена", tint = DarkTextPrimary) }
+            )
+            Box(modifier = Modifier.size(10.dp))
+            CircleIconButton(
+                onClick = {
+                    state.hint()?.let { repaintTick++ }
+                },
+                enabled = state.progress < 1f,
+                icon = { Icon(Icons.Filled.Lightbulb, contentDescription = "Подсказка", tint = AccentGold) },
+                badge = true
             )
         }
 
+        // ---- Игровое поле ----
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .onSizeChanged { canvasSize = it }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        scale = (scale * zoom).coerceIn(0.5f, 5f)
-                        offset = Offset(offset.x + pan.x, offset.y + pan.y)
-                    }
-                },
+                .onSizeChanged { canvasSize = it },
             contentAlignment = Alignment.Center
         ) {
             val composite = remember(repaintTick) {
-                val c = Bitmap.createBitmap(
-                    DemoPainting.W,
-                    DemoPainting.H,
-                    Bitmap.Config.ARGB_8888
-                )
+                val c = Bitmap.createBitmap(DemoPainting.W, DemoPainting.H, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(c)
                 canvas.drawBitmap(numberedBmp, 0f, 0f, null)
                 canvas.drawBitmap(progressBmp, 0f, 0f, null)
@@ -169,36 +163,41 @@ fun GameScreen(onBack: () -> Unit) {
                         translationX = offset.x,
                         translationY = offset.y
                     )
-                    .pointerInput(scale, offset, canvasSize) {
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(0.5f, 6f)
+                            offset = Offset(offset.x + pan.x, offset.y + pan.y)
+                        }
+                    }
+                    .pointerInput(scale, offset, canvasSize, repaintTick) {
                         detectTapGestures { tap ->
-                            val canvasW = canvasSize.width.toFloat()
-                            val canvasH = canvasSize.height.toFloat()
-                            val imgW = DemoPainting.W.toFloat()
-                            val imgH = DemoPainting.H.toFloat()
+                            val cw = canvasSize.width.toFloat()
+                            val ch = canvasSize.height.toFloat()
+                            val iw = DemoPainting.W.toFloat()
+                            val ih = DemoPainting.H.toFloat()
+                            if (cw <= 0f || ch <= 0f) return@detectTapGestures
 
-                            if (canvasW <= 0f || canvasH <= 0f) return@detectTapGestures
+                            // ContentScale.Fit: базовый масштаб подгонки картинки в Box
+                            val fit = minOf(cw / iw, ch / ih)
+                            val drawnW = iw * fit
+                            val drawnH = ih * fit
 
-                            // ContentScale.Fit: картинка масштабируется, чтобы целиком поместиться в canvas
-                            val fitScale = minOf(canvasW / imgW, canvasH / imgH)
-                            val drawW = imgW * fitScale
-                            val drawH = imgH * fitScale
-                            val left = (canvasW - drawW) / 2f
-                            val top = (canvasH - drawH) / 2f
+                            // graphicsLayer масштабирует и сдвигает относительно центра Box
+                            val cx = cw / 2f + offset.x
+                            val cy = ch / 2f + offset.y
 
-                            // Учитываем zoom и pan (graphicsLayer применяет трансформацию вокруг центра)
-                            val cx = canvasW / 2f + offset.x
-                            val cy = canvasH / 2f + offset.y
-                            val zoomedLeft = cx - (drawW / 2f) * scale
-                            val zoomedTop = cy - (drawH / 2f) * scale
-                            val px = ((tap.x - zoomedLeft) / (fitScale * scale)).toInt()
-                            val py = ((tap.y - zoomedTop) / (fitScale * scale)).toInt()
+                            // Обратное преобразование: экран -> картинка
+                            val relX = (tap.x - cx) / scale + drawnW / 2f
+                            val relY = (tap.y - cy) / scale + drawnH / 2f
+                            val px = (relX / fit).toInt()
+                            val py = (relY / fit).toInt()
 
                             if (px in 0 until DemoPainting.W && py in 0 until DemoPainting.H) {
                                 val rid = regionData.regionMask[py * DemoPainting.W + px]
                                 if (rid > 0) {
                                     when (state.tryColorAt(rid)) {
                                         GameState.ColorResult.Success -> repaintTick++
-                                        else -> { }
+                                        else -> Unit
                                     }
                                 }
                             }
@@ -207,45 +206,36 @@ fun GameScreen(onBack: () -> Unit) {
             )
         }
 
-        Row(
+        // ---- Прогресс-бар ----
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            OutlinedButton(
-                onClick = {
-                    if (state.canUndo()) {
-                        state.undo()
-                        repaintTick++
-                    }
-                },
-                enabled = state.canUndo(),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Filled.Undo, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Отмена")
-            }
-            OutlinedButton(
-                onClick = {
-                    state.hint()?.let { repaintTick++ }
-                },
-                enabled = state.progress < 1f,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Filled.Lightbulb, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Подсказка")
-            }
+            LinearProgressIndicator(
+                progress = { state.progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = AccentViolet,
+                trackColor = DarkSurface
+            )
+            Text(
+                text = "${(state.progress * 100).toInt()}%",
+                color = DarkTextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
 
+        // ---- Палитра ----
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(vertical = 12.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             items(
                 DemoPainting.palette.colors.entries
@@ -257,30 +247,76 @@ fun GameScreen(onBack: () -> Unit) {
                 val colorId = key.toInt()
                 val c = Color(AndroidColor.parseColor(hex))
                 val selected = state.selectedColorId == colorId
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier
-                            .size(if (selected) 64.dp else 56.dp)
-                            .clip(CircleShape)
-                            .background(c),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(CircleShape)
-                                    .background(CoralPrimary)
-                            )
-                        }
-                    }
-                    Text(
-                        key,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                ColorSwatch(
+                    number = key,
+                    color = c,
+                    selected = selected,
+                    onClick = { state.selectColor(colorId) }
+                )
             }
         }
     }
+}
+
+@Composable
+private fun CircleIconButton(
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    enabled: Boolean = true,
+    badge: Boolean = false
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(DarkSurface)
+            .border(
+                width = 2.dp,
+                color = if (badge) AccentGold else Color.Transparent,
+                shape = CircleShape
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        icon()
+    }
+}
+
+@Composable
+private fun ColorSwatch(
+    number: String,
+    color: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val size = if (selected) 78.dp else 68.dp
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(color)
+            .border(
+                width = if (selected) 4.dp else 2.dp,
+                color = if (selected) Color.White else DarkSurface,
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = number,
+            color = readableTextColor(color),
+            fontWeight = FontWeight.Black,
+            fontSize = if (selected) 26.sp else 22.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+private fun readableTextColor(bg: Color): Color {
+    val r = bg.red
+    val g = bg.green
+    val b = bg.blue
+    val lum = 0.299 * r + 0.587 * g + 0.114 * b
+    return if (lum > 0.6) Color(0xFF1A1A1A) else Color.White
 }
