@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -68,11 +69,13 @@ fun GameScreen(onBack: () -> Unit) {
     regionData.setPalette(DemoPainting.palette)
 
     val numberedBmp = remember { DemoPainting.buildNumberedBitmap(regionData) }
+
     val progressBmp = remember {
         Bitmap.createBitmap(DemoPainting.W, DemoPainting.H, Bitmap.Config.ARGB_8888).also {
             regionData.progressBitmap = it
         }
     }
+
     val state = remember { GameState(DemoPainting.meta, DemoPainting.palette, regionData) }
     val store = remember { ProgressStore(context) }
 
@@ -157,6 +160,7 @@ fun GameScreen(onBack: () -> Unit) {
             Image(
                 bitmap = composite.asImageBitmap(),
                 contentDescription = "Раскраска",
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(
@@ -172,18 +176,22 @@ fun GameScreen(onBack: () -> Unit) {
                             val imgW = DemoPainting.W.toFloat()
                             val imgH = DemoPainting.H.toFloat()
 
-                            if (canvasW == 0f || canvasH == 0f) return@detectTapGestures
+                            if (canvasW <= 0f || canvasH <= 0f) return@detectTapGestures
 
-                            val fitScale = minOf(canvasW / imgW, canvasH / imgH) * scale
+                            // ContentScale.Fit: картинка масштабируется, чтобы целиком поместиться в canvas
+                            val fitScale = minOf(canvasW / imgW, canvasH / imgH)
                             val drawW = imgW * fitScale
                             val drawH = imgH * fitScale
-                            val centerX = canvasW / 2f + offset.x
-                            val centerY = canvasH / 2f + offset.y
-                            val left = centerX - drawW / 2f
-                            val top = centerY - drawH / 2f
+                            val left = (canvasW - drawW) / 2f
+                            val top = (canvasH - drawH) / 2f
 
-                            val px = ((tap.x - left) / fitScale).toInt()
-                            val py = ((tap.y - top) / fitScale).toInt()
+                            // Учитываем zoom и pan (graphicsLayer применяет трансформацию вокруг центра)
+                            val cx = canvasW / 2f + offset.x
+                            val cy = canvasH / 2f + offset.y
+                            val zoomedLeft = cx - (drawW / 2f) * scale
+                            val zoomedTop = cy - (drawH / 2f) * scale
+                            val px = ((tap.x - zoomedLeft) / (fitScale * scale)).toInt()
+                            val py = ((tap.y - zoomedTop) / (fitScale * scale)).toInt()
 
                             if (px in 0 until DemoPainting.W && py in 0 until DemoPainting.H) {
                                 val rid = regionData.regionMask[py * DemoPainting.W + px]
