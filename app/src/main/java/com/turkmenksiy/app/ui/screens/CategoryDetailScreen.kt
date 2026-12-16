@@ -13,9 +13,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.turkmenksiy.app.data.CatalogPainting
 import com.turkmenksiy.app.data.CatalogRepository
@@ -42,13 +46,9 @@ fun CategoryDetailScreen(
         loading = false
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkBackground)
-    ) {
+    Column(Modifier.fillMaxSize().background(DarkBackground)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -69,12 +69,12 @@ fun CategoryDetailScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(paintings) { painting ->
-                    PaintingCard(painting, onClick = { onOpenPainting(painting) })
+                items(paintings) { p ->
+                    PaintingCardNew(p, onClick = { onOpenPainting(p) })
                 }
             }
         }
@@ -82,29 +82,44 @@ fun CategoryDetailScreen(
 }
 
 @Composable
-private fun PaintingCard(p: CatalogPainting, onClick: () -> Unit) {
+private fun PaintingCardNew(p: CatalogPainting, onClick: () -> Unit) {
     val thumbnailUrl = "https://raw.githubusercontent.com/turkmenskiy808mafia-hue/turkmenksiy-catalog/main/${p.path}/thumbnail.png"
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(220.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(DarkSurface)
+            .clickable { onClick() }
     ) {
-        Column {
-            AsyncImage(
-                model = thumbnailUrl,
-                contentDescription = p.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-            )
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(p.title, color = DarkTextPrimary, maxLines = 1)
-                Text("${p.colorCount} цветов · ${p.regionCount} регионов",
-                    color = DarkTextSecondary,
-                    style = MaterialTheme.typography.bodyMedium)
-            }
+        AsyncImage(
+            model = thumbnailUrl,
+            contentDescription = p.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(70.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFFFF6B35))
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Text("NEW", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        }
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(10.dp)
+        ) {
+            Text(p.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+            Text("${p.colorCount} цветов", color = Color(0xFFCCCCCC), fontSize = 11.sp)
         }
     }
 }
