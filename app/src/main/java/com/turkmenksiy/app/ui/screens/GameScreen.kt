@@ -2,6 +2,9 @@ package com.turkmenksiy.app.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,8 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.FormatPaint
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,19 +40,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.turkmenksiy.app.data.CatalogPainting
 import com.turkmenksiy.app.data.CatalogRepository
+import com.turkmenksiy.app.data.EnergyStore
 import com.turkmenksiy.app.data.RegionsFile
 import com.turkmenksiy.app.game.*
 import com.turkmenksiy.app.ui.theme.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
-fun GameScreen(
-    painting: CatalogPainting,
-    onBack: () -> Unit
-) {
+fun GameScreen(painting: CatalogPainting, onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { CatalogRepository(context) }
     val store = remember { ProgressStore(context) }
+    val energy = remember { EnergyStore(context) }
+    val scope = rememberCoroutineScope()
 
     var regionData by remember { mutableStateOf<RegionData?>(null) }
     var numberedBmp by remember { mutableStateOf<Bitmap?>(null) }
@@ -59,10 +66,24 @@ fun GameScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    var fillLeft by remember { mutableStateOf(0) }
+    var hintLeft by remember { mutableStateOf(0) }
+
+    var particles by remember { mutableStateOf<List<SplashParticle>>(emptyList()) }
+    var completionTrigger by remember { mutableStateOf(false) }
+    var repaintTick by remember { mutableStateOf(0) }
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(Unit) {
+        val (f, h) = energy.loadOrRefresh()
+        fillLeft = f; hintLeft = h
+    }
+
     LaunchedEffect(painting.id) {
         try {
             val json = Json { ignoreUnknownKeys = true }
-
             val numFile = repo.downloadPaintingFile(painting, "numbered.png")
             val palFile = repo.downloadPaintingFile(painting, "palette.json")
             val regFile = repo.downloadPaintingFile(painting, "regions.json")
@@ -71,19 +92,11 @@ fun GameScreen(
             val bmp = BitmapFactory.decodeFile(numFile.absolutePath)
             val pal = json.decodeFromString<Palette>(palFile.readText())
             val regsData = json.decodeFromString<RegionsFile>(regFile.readText())
-
             val colorMap = regsData.regions.associate { it.id to it.colorId }
 
             val maskBmp = BitmapFactory.decodeFile(maskFile.absolutePath)
             val w = maskBmp.width
             val h = maskBmp.height
-
-            // Декодируем маску как 16-битную: BitmapFactory не даёт напрямую,
-            // но region_mask.png сохранён как 16-bit grayscale — читаем через getPixel (8-bit) может исказить.
-            // Для простоты используем Java ImageIO? На Android его нет.
-            // Поэтому используем getPixels: для 16-bit PNG Android вернёт 8-bit.
-            // Чтобы сохранить точность, в генераторе можно было бы писать ID в R-канал.
-            // Пока читаем как есть — количество регионов < 256 в большинстве случаев.
             val pixels = IntArray(w * h)
             maskBmp.getPixels(pixels, 0, w, 0, 0, w, h)
             val regionMask = IntArray(w * h) { i -> pixels[i] and 0xFF }
@@ -98,16 +111,10 @@ fun GameScreen(
                     difficulty = painting.difficulty, width = w, height = h
                 ), pal, rd
             )
-
             store.load(painting.id).forEach { rid -> gs.restoreCompleted(rid) }
-
-            regionData = rd
-            numberedBmp = bmp
-            palette = pal
-            state = gs
-            progressBmp = pb
+            regionData = rd; numberedBmp = bmp; palette = pal; state = gs; progressBmp = pb
         } catch (e: Exception) {
-            error = "Ошибка загрузки: ${e.message}"
+            error = "Ошибка: ${e.message}"
         }
         loading = false
     }
@@ -131,37 +138,81 @@ fun GameScreen(
     val pb = progressBmp ?: return
     val pal = palette ?: return
 
-    var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
-    var repaintTick by remember { mutableStateOf(0) }
-
     LaunchedEffect(st.completedCount) {
         val all = rd.allRegionIds.filter { rd.isColored(it) }.toSet()
         store.save(painting.id, all)
+        if (st.progress >= 1f && !completionTrigger) completionTrigger = true
+    }
+
+    LaunchedEffect(st.completedCount) {
+        if (st.progress < 1f) {
+            val currentColor = st.selectedColorId
+            val hasCurrent = rd.allRegionIds.any { rid ->
+                !rd.isColored(rid) && rd.colorOf(rid) == currentColor
+            }
+            if (!hasCurrent) {
+                val next = rd.allRegionIds
+                    .filter { !rd.isColored(it) }
+                    .mapNotNull { rd.colorOf(it) }
+                    .distinct().sorted().firstOrNull()
+                if (next != null) st.selectColor(next)
+            }
+        }
+    }
+
+    LaunchedEffect(particles) {
+        if (particles.isNotEmpty()) {
+            delay(700)
+            particles = emptyList()
+        }
     }
 
     Column(Modifier.fillMaxSize().background(DarkBackground)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CircleIconButton(
                 onClick = onBack,
                 icon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = DarkTextPrimary) }
             )
-            Box(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             CircleIconButton(
-                onClick = { if (st.canUndo()) { st.undo(); repaintTick++ } },
-                enabled = st.canUndo(),
-                icon = { Icon(Icons.Filled.Undo, "Отмена", tint = DarkTextPrimary) }
+                onClick = {
+                    scope.launch {
+                        if (energy.spendHint()) {
+                            hintLeft--
+                            st.hint()?.let { repaintTick++ }
+                        }
+                    }
+                },
+                enabled = hintLeft > 0 && st.progress < 1f,
+                icon = { Icon(Icons.Filled.AutoFixHigh, "Подсказка", tint = AccentGold) },
+                badgeText = if (hintLeft > 0) hintLeft.toString() else null
             )
-            Box(Modifier.size(10.dp))
+            Spacer(Modifier.width(8.dp))
             CircleIconButton(
-                onClick = { st.hint()?.let { repaintTick++ } },
-                enabled = st.progress < 1f,
-                icon = { Icon(Icons.Filled.Lightbulb, "Подсказка", tint = AccentGold) },
-                badge = true
+                onClick = {
+                    scope.launch {
+                        if (energy.spendFill()) {
+                            fillLeft--
+                            val color = st.selectedColorId
+                            var any = false
+                            rd.allRegionIds
+                                .filter { !rd.isColored(it) && rd.colorOf(it) == color }
+                                .forEach { rid ->
+                                    if (rd.colorRegion(rid)) {
+                                        st.completeOneForFill()
+                                        any = true
+                                    }
+                                }
+                            if (any) repaintTick++
+                        }
+                    }
+                },
+                enabled = fillLeft > 0 && st.progress < 1f,
+                icon = { Icon(Icons.Filled.FormatPaint, "Заливка", tint = AccentViolet) },
+                badgeText = if (fillLeft > 0) fillLeft.toString() else null
             )
         }
 
@@ -171,7 +222,7 @@ fun GameScreen(
         ) {
             val composite = remember(repaintTick, nb, pb) {
                 val c = Bitmap.createBitmap(nb.width, nb.height, Bitmap.Config.ARGB_8888)
-                val canvas = android.graphics.Canvas(c)
+                val canvas = Canvas(c)
                 canvas.drawBitmap(nb, 0f, 0f, null)
                 canvas.drawBitmap(pb, 0f, 0f, null)
                 c
@@ -190,7 +241,7 @@ fun GameScreen(
                             offset = Offset(offset.x + pan.x, offset.y + pan.y)
                         }
                     }
-                    .pointerInput(scale, offset, canvasSize, repaintTick) {
+                    .pointerInput(scale, offset, canvasSize, repaintTick, st.selectedColorId) {
                         detectTapGestures { tap ->
                             val cw = canvasSize.width.toFloat()
                             val ch = canvasSize.height.toFloat()
@@ -209,8 +260,25 @@ fun GameScreen(
                             if (px in 0 until nb.width && py in 0 until nb.height) {
                                 val rid = rd.regionMask[py * nb.width + px]
                                 if (rid > 0) {
+                                    val center = rd.regionCenter(rid) ?: (px to py)
                                     when (st.tryColorAt(rid)) {
-                                        GameState.ColorResult.Success -> repaintTick++
+                                        GameState.ColorResult.Success -> {
+                                            repaintTick++
+                                            val hex = pal.colors[st.selectedColorId.toString()] ?: "#FFFFFF"
+                                            val parsed = try { AndroidColor.parseColor(hex) } catch (e: Exception) { AndroidColor.WHITE }
+                                            val base = System.currentTimeMillis()
+                                            particles = (0 until 8).map { i ->
+                                                SplashParticle(
+                                                    x = center.first.toFloat(),
+                                                    y = center.second.toFloat(),
+                                                    angle = (i * (360f / 8)) * Math.PI.toFloat() / 180f,
+                                                    speed = 20f + (i % 3) * 10f,
+                                                    color = Color(parsed),
+                                                    size = 6f + (i % 2) * 3f,
+                                                    createdAt = base
+                                                )
+                                            }
+                                        }
                                         else -> Unit
                                     }
                                 }
@@ -218,16 +286,28 @@ fun GameScreen(
                         }
                     }
             )
+
+            SplashOverlay(particles = particles)
+            if (completionTrigger) {
+                CompletionWave(
+                    width = canvasSize.width.toFloat(),
+                    height = canvasSize.height.toFloat(),
+                    trigger = completionTrigger
+                )
+            }
         }
 
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             LinearProgressIndicator(
                 progress = { st.progress },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                 color = AccentViolet, trackColor = DarkSurface
             )
-            Text("${(st.progress * 100).toInt()}%", color = DarkTextSecondary, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp))
+            Text(
+                "${(st.progress * 100).toInt()}%",
+                color = DarkTextSecondary, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
 
         LazyRow(
@@ -237,10 +317,11 @@ fun GameScreen(
         ) {
             items(pal.colors.entries.toList().sortedBy { it.key.toInt() }) { entry ->
                 val key = entry.key
-                val color = Color(android.graphics.Color.parseColor(entry.value))
+                val color = Color(AndroidColor.parseColor(entry.value))
                 val cid = key.toInt()
                 ColorSwatch(
-                    number = key, color = color,
+                    number = key,
+                    color = color,
                     selected = st.selectedColorId == cid,
                     onClick = { st.selectColor(cid) }
                 )
@@ -254,14 +335,24 @@ private fun CircleIconButton(
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
     enabled: Boolean = true,
-    badge: Boolean = false
+    badgeText: String? = null
 ) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(DarkSurface).border(
-            2.dp, if (badge) AccentGold else Color.Transparent, CircleShape
-        ).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(50.dp).clip(CircleShape).background(DarkSurface)
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { icon() }
+    ) {
+        icon()
+        if (badgeText != null) {
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)
+                    .clip(CircleShape).background(AccentCoral)
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) {
+                Text(badgeText, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 @Composable
@@ -271,7 +362,7 @@ private fun ColorSwatch(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val size = if (selected) 78.dp else 68.dp
+    val size = if (selected) 74.dp else 64.dp
     Box(
         Modifier.size(size).clip(CircleShape).background(color)
             .border(if (selected) 4.dp else 2.dp, if (selected) Color.White else DarkSurface, CircleShape)
@@ -282,7 +373,7 @@ private fun ColorSwatch(
             text = number,
             color = readableTextColor(color),
             fontWeight = FontWeight.Black,
-            fontSize = if (selected) 26.sp else 22.sp,
+            fontSize = if (selected) 24.sp else 20.sp,
             textAlign = TextAlign.Center
         )
     }
