@@ -56,6 +56,16 @@ class RegionData(
         return null
     }
 
+    fun regionCenter(rid: Int): Pair<Int, Int>? {
+        var sx = 0L; var sy = 0L; var n = 0
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                if (regionMask[y * width + x] == rid) { sx += x; sy += y; n++ }
+            }
+        }
+        return if (n == 0) null else (sx / n).toInt() to (sy / n).toInt()
+    }
+
     private fun repaintRegion(regionId: Int) {
         val bmp = progressBitmap ?: return
         val colorId = colorIdByRegion[regionId] ?: return
@@ -64,9 +74,7 @@ class RegionData(
         for (y in bounds.top..bounds.bottom) {
             for (x in bounds.left..bounds.right) {
                 val idx = y * width + x
-                if (regionMask[idx] == regionId) {
-                    bmp.setPixel(x, y, color)
-                }
+                if (regionMask[idx] == regionId) bmp.setPixel(x, y, color)
             }
         }
     }
@@ -77,9 +85,7 @@ class RegionData(
         for (y in bounds.top..bounds.bottom) {
             for (x in bounds.left..bounds.right) {
                 val idx = y * width + x
-                if (regionMask[idx] == regionId) {
-                    bmp.setPixel(x, y, AndroidColor.TRANSPARENT)
-                }
+                if (regionMask[idx] == regionId) bmp.setPixel(x, y, AndroidColor.TRANSPARENT)
             }
         }
     }
