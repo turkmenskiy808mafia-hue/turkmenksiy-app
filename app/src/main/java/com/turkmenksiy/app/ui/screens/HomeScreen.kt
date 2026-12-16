@@ -81,4 +81,31 @@ fun HomeScreen(
         SectionButton("Категории", "Демо-раскраска", onOpenCategories)
         SectionButton("Моя коллекция", "Завершённые картины", onOpenCollection)
         SectionButton("Ежедневное задание", "Одна картина в день", onOpenDaily)
-        SectionButton("Настройки", "Зву
+        SectionButton("Настройки", "Звук, тема, очистка кэша", onOpenSettings)
+
+        Spacer(modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SectionButton(title: String, subtitle: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = WarmSurface)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text("→", style = MaterialTheme.typography.headlineMedium, color = CoralPrimary)
+        }
+    }
+}
